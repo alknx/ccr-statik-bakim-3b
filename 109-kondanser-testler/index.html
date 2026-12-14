@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>109 Kondanser kaçak testleri ve kapak onarımı</title>
+<meta name="claude:search" content="109 buhar yüzey kondenseri için 3D, adım adım kaçak bakım simülasyonu. Bakımcı shell testi, tüp testi, ring testi, su kutusu hidrostatik testi ve vakum düşme testini sırayla yapar. Kaçak su kutusu kapağında bulunur ve kapağın ortasındaki saplama delikleri kapakta ve ekipman tarafında 3/4 inçten 7/8 inçe büyütülerek giderilir. Kapaklar iki yarım parçadır ve vinçle alınır. Koyu zeminli, sarı başlıklı sayfada 3D model, gösterge, adım listesi ve kayıt defteri vardır. 3D condenser leak test and cover repair simulator.">
+<style>
+/* Düzen: sarı başlık; solda 3D sahne (üstünde gösterge, altında adım şeridi), sağda adımlar, saplama tablosu ve kayıt defteri. Tek tema: koyu. */
+:root{
+  color-scheme:dark;
+  --bg:#0e1216; --pan:#161c22; --pan2:#1d252d; --ink:#eef1f4; --mut:#9aa6b2; --line:#2c3640;
+  --acc:#ffc20e; --ok:#3ddc84; --bad:#ff5a4f; --water:#3d9bff;
+  --font:system-ui,"Segoe UI",sans-serif; --mono:ui-monospace,Consolas,"Cascadia Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--font);display:grid;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+header{grid-column:1/3;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 14px;background:var(--acc);color:#15191d}
+header h1{margin:0;font-size:19px;line-height:1.1;text-wrap:balance}
+.controls{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+button{font:600 13px var(--font);border-radius:999px;border:1px solid #15191d;background:transparent;color:#15191d;padding:5px 12px;cursor:pointer}
+button.primary,button.on{background:#15191d;color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible{outline:3px solid var(--water);outline-offset:2px}
+#view{position:relative;min-height:0;min-width:0;display:flex;flex-direction:column}
+#view canvas{display:block;flex:1 1 0;min-height:0;width:100%;touch-action:none}
+#hint{position:absolute;right:12px;top:10px;font-size:12.5px;color:var(--mut);background:rgba(14,18,22,.7);padding:4px 9px;border-radius:6px;pointer-events:none}
+#hud{position:absolute;left:12px;top:10px;background:rgba(14,18,22,.8);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:240px;pointer-events:none}
+#hud .mut{font-size:12px;color:var(--mut)}
+.read{font:700 26px var(--mono);font-variant-numeric:tabular-nums;line-height:1.15}
+.read small{font-size:13px;font-weight:400;color:var(--mut)}
+.bar{position:relative;height:9px;border-radius:3px;background:var(--bg);border:1px solid var(--line);margin-top:5px}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--water);border-radius:2px}
+.bar em{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--acc)}
+#st{margin-top:6px;font-size:13px;font-weight:600}
+#st[data-s="leak"]{color:var(--bad)} #st[data-s="ok"]{color:var(--ok)} #st[data-s="work"]{color:var(--acc)} #st[data-s="idle"]{color:var(--mut)}
+#tip{flex:none;border-top:2px solid var(--acc);background:var(--bg);font-size:13.5px;line-height:1.4;padding:8px 12px}
+#tip b{color:var(--acc)}
+#tip .hint{color:var(--acc);display:block;margin-top:3px}
+#nogl{margin:auto;padding:24px;color:var(--mut);max-width:50ch;text-align:center}
+aside{background:var(--pan);border-left:1px solid var(--line);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:14px;min-height:0}
+h2{font-size:13px;margin:0 0 8px;color:var(--acc);letter-spacing:.05em;text-transform:uppercase}
+ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.steps li{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:5px 8px;border-radius:8px;border:1px solid transparent;font-size:14px}
+.steps li.cur{border-color:var(--acc);background:#3a3112}
+.steps .n{font:12px var(--mono);color:var(--mut)}
+.pill{font:600 11px var(--mono);padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.pill.pass{color:var(--ok);border-color:var(--ok)}
+.pill.fail{color:#15191d;background:var(--bad);border-color:var(--bad)}
+.pill.done,.pill.run{color:var(--acc);border-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:5px 6px;border:1px solid var(--line)}
+th{background:var(--pan2);color:var(--mut);font-weight:600;font-size:12px}
+td.m{font-family:var(--mono);font-variant-numeric:tabular-nums}
+td.chg{color:var(--acc);font-weight:700}
+.note{color:var(--mut);font-size:12.5px;margin:8px 0 0}
+.log{display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.log div{display:grid;grid-template-columns:42px 1fr;gap:8px}
+.log time{font:12px var(--mono);color:var(--mut);padding-top:1px}
+.log .bad{color:var(--bad);font-weight:600}
+.log .good{color:var(--ok);font-weight:600}
+.log .fix{color:var(--acc)}
+@media (max-width:900px){
+  body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 56vh auto;overflow:auto;height:auto}
+  html{height:auto}
+  header{grid-column:1}
+  aside{border-left:0;border-top:1px solid var(--line);overflow:visible}
+  #hint{display:none}
+  #hud{min-width:0;padding:6px 9px}.read{font-size:20px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>109 Kondanser — kaçak testleri ve kapak onarımı</h1>
+  <div class="controls">
+    <button class="primary" id="btnStep">Adımı uygula</button>
+    <button id="btnAuto">Bakımcı hepsini yapsın</button>
+    <button id="btnReset">Sıfırla</button>
+    <button id="btnCut" class="on">Kesit görünümü</button>
+    <button id="btnCam">Genel görünüm</button>
+  </div>
+</header>
+
+<div id="view">
+  <div id="hint">Sol tuş: döndür · Tekerlek: yakınlaş · Sağ tuş: kaydır</div>
+  <div id="hud">
+    <div class="mut" id="gLabel">Gösterge boşta</div>
+    <div class="read"><span id="gVal">0.0</span> <small id="gUnit">bar</small></div>
+    <div class="bar"><i id="gBar" style="width:0%"></i><em id="gMark" hidden></em></div>
+    <div id="st" data-s="idle"></div>
+  </div>
+  <div id="tip"></div>
+</div>
+
+<aside>
+  <section>
+    <h2>Bakım adımları</h2>
+    <ol class="steps" id="steps"></ol>
+  </section>
+  <section>
+    <h2>Su kutusu kapağı saplamaları</h2>
+    <table>
+      <thead><tr><th>Saplamalar</th><th>Kapak deliği</th><th>Ekipman tarafı</th><th>Saplama</th></tr></thead>
+      <tbody id="tbl"></tbody>
+    </table>
+    <p class="note">Basınç, vakum, tork değerleri ve orta saplama adedi örnektir. Sahada ekipman etiketi ve onaylı prosedür esas alınır.</p>
+  </section>
+  <section>
+    <h2>Bakımcı kayıt defteri</h2>
+    <div class="log" id="log" aria-live="polite"></div>
+  </section>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const K = reduced ? 0.15 : 1;
+const wait = ms => new Promise(r => setTimeout(r, ms*K));
+const $ = id => document.getElementById(id);
+const NM=7, NPER=40;
+const MIDY = j => 3-1.2+j*0.4;
+
+let S, G={v:0,max:10}, mid, cur=0, busy=false, auto=false, pendingReset=false, clock=0, cut=true;
+let V=null; // 3D arayüzü
+
+/* ================= durum ve arayüz ================= */
+function init(){
+  mid = Array.from({length:NM},(_,j)=>({j,name:'M'+(j+1),cover:'3/4',body:'3/4',stud:'3/4',flash:false}));
+  S = {shell:null,tubes:null,one:-1,ring:false,leak:false,perim:true,perimR:true,drill:null,st:steps.map(()=>null)};
+  cur=0; busy=false; auto=false; clock=8*60; pendingReset=false; $('btnReset').textContent='Sıfırla';
+  $('log').innerHTML='';
+  G.v=0; gauge('bar',10,'Gösterge boşta',null);
+  setStatus('idle','Bakım başlamadı');
+  log('İş emri açıldı: 109 kondanserde kaçak şüphesi. Bütün testler yapılacak. Bütün saplamalar 3/4".');
+  if(V){ V.home(); V.focus('genel'); }
+  render();
+}
+function log(t,cls,min){
+  clock+=(min==null?3:min);
+  const h=String(Math.floor(clock/60)%24).padStart(2,'0'), m=String(clock%60).padStart(2,'0');
+  const d=document.createElement('div'); d.innerHTML='<time>'+h+':'+m+'</time><span class="'+(cls||'')+'"></span>';
+  d.lastChild.textContent=t; $('log').prepend(d);
+}
+function setStatus(s,t){ const e=$('st'); e.dataset.s=s; e.textContent=t; }
+function gauge(unit,max,label,target){
+  G.max=max; $('gUnit').textContent=unit; $('gLabel').textContent=label;
+  const m=$('gMark'); if(target==null) m.hidden=true; else { m.hidden=false; m.style.left=(target/max*100)+'%'; }
+  setG(G.v);
+}
+function setG(v){ G.v=v; $('gVal').textContent=v.toFixed(1); $('gBar').style.width=Math.max(0,Math.min(100,v/G.max*100))+'%'; }
+function ramp(to,ms){
+  const from=G.v, t0=performance.now(), dur=Math.max(60,ms*K);
+  return new Promise(res=>{ (function f(t){ const k=Math.min(1,(t-t0)/dur); setG(from+(to-from)*k); k<1?requestAnimationFrame(f):res(); })(t0); });
+}
+const mv = (name,pose,ms) => V ? V.move(name,pose,ms) : Promise.resolve();
+const lift = (name,pose,size) => { if(V) return V.lift(name,pose,size); if(name==='covLB') mid.forEach(s=>s.stud=pose==='off'?null:(size||'3/4')); return Promise.resolve(); };
+const focus = n => { if(V) V.focus(n); };
+const retorque = w => V ? V.retorque(w) : wait(600);
+const gasket = (end,pose) => V ? V.gasket(end,pose) : Promise.resolve();
+
+const steps=[
+ {t:'Emniyet ve hazırlık', d:'Türbin durdurulur, vakum kırılır. Soğutma suyu giriş ve çıkış vanaları kapatılıp kilitlenir, su kutuları boşaltılır.',
+  run:async()=>{ focus('genel'); setStatus('work','Testler sürüyor'); log('Türbin duruşta, kondenser atmosfer basıncında. Soğutma suyu vanaları kapalı ve kilitli.'); await wait(600);
+    log('Su kutuları boşaltıldı, havalık açık. İş izni imzalandı.'); return 'pass'; }},
+ {t:'Kapakların açılması, görsel muayene', d:'Kapaklar iki yarım parçadır. Her yarıma sapan bağlanır, saplamalar sökülür, yarım kapak vinçle alınıp takozlara yatırılır. Aynalar, boru uçları, bölme plakası, conta yüzeyleri ve saplamalar gözle kontrol edilir.',
+  run:async()=>{ focus("genel"); render();
+    focus('kapak'); await lift('covLA','off'); await lift('covLB','off'); S.perim=false; render(); await gasket('L','off');
+    log('Su kutusu tarafı: yarım kapaklar alındı.',null,30);
+    focus('donus'); await lift('covRA','off'); await lift('covRB','off'); await gasket('R','off');
+    log('İki uçta eski contalar söküldü, conta yüzeyleri temizlendi.',null,20); focus('genel');
+    log('Her yarım kapağa iki sapan bağlandı, saplamalar vurmalı anahtarla söküldü. Önce sağ, sonra sol yarım kapak vinçle alınıp takozlara yatırıldı.',null,60); await wait(500);
+    log('Aynalar ve boru uçları temiz, erozyon yok.'); await wait(400);
+    log('Su kutusu kapağının conta yüzeyinde, orta hatta (bölme plakası boyunca) su izi var.','bad'); return 'warn'; }},
+ {t:'Shell testi · gövde tarafı', d:'Buhar tarafı suyla doldurulur. Her iki aynada boru uçları ve boru-ayna bağlantıları tek tek izlenir.',
+  run:async()=>{ focus('genel'); gauge('bar',2,'Gövde tarafı su dolu · statik basınç',0.5); S.shell='water'; render(); await ramp(0.5,1700);
+    log('Gövde suyla dolduruldu (örnek 0.5 bar). İki aynada boru uçları tarandı.',null,45); await wait(900);
+    log('Boru uçlarından ve boru-ayna bağlantılarından su gelmiyor. Shell testi geçti.','good',30); return 'pass'; }},
+ {t:'Tüp testi', d:'Şüpheli borular bir ucundan tapalanır, diğer ucundan tek tek basınçlandırılır ve basınç tutma izlenir.',
+  run:async()=>{ gauge('bar',10,'Tek boru · test basıncı 6 bar',6); setG(0);
+    for(let i=0;i<9;i++){ S.one=i; render(); await ramp(6,240); await wait(140); setG(0); }
+    S.one=-1; render(); log('Seçilen borular tek tek 6.0 barda denendi. Basınç düşen boru yok. Delik boru yok.','good',60); return 'pass'; }},
+ {t:'Ring testi', d:'Su kutusu sökülüyken ayna test ringiyle gövde flanşına sıkılır. Gövde tarafı su doluyken ayna çevresi ve ayna-gövde contası kontrol edilir.',
+  run:async()=>{ focus('ring'); await mv('boxL','off',1300); S.ring=true; render();
+    gauge('bar',2,'Gövde tarafı · test ringi takılı',0.5); setG(0.5);
+    log('Su kutusu alındı, test ringi takıldı ve torklandı.',null,50); await wait(1300);
+    log('Ayna çevresi ve ayna-gövde contası kuru. Ring testi geçti.','good',30);
+    await ramp(0,600); S.shell=null; S.ring=false; render(); await mv('boxL','home',1300); gauge('bar',10,'Gösterge boşta',null);
+    log('Gövde boşaltıldı, test ringi söküldü, su kutusu yerine takıldı.',null,50); return 'pass'; }},
+ {t:'Su kutusu hidrostatik testi', d:'Yarım kapaklar yeni contayla vinçle yerine alınır. Su tarafı test basıncına çıkarılır (örnek 7.5 bar) ve kapaklar izlenir.',
+  run:async()=>{ focus('genel'); focus('donus'); await gasket('R','on'); await lift('covRB','home'); await lift('covRA','home'); await retorque('Rall');
+    log('Dönüş kutusu tarafı: yarım kapaklar yerine alındı, saplamalar takılıp torklandı.',null,30);
+    focus('kapak'); await gasket('L','on'); log('Su kutusu flanşına ve bölme plakasına yeni conta yerleştirildi.',null,10); await lift('covLB','home','3/4'); await lift('covLA','home'); await retorque('L');
+    S.perim=true; S.perimR=true; mid.forEach(s=>s.stud="3/4"); render(); log('Kapaklar yeni contayla kapatıldı, 3/4" saplamalar torklandı.',null,60);
+    focus('kapak'); gauge('bar',10,'Su tarafı · hedef 7.5 bar',7.5); S.tubes='water'; render(); await ramp(5.8,1500);
+    S.leak=true; render(); setStatus('leak','Kaçak: su kutusu kapağı, orta saplama hattı');
+    log('5.8 bar: su kutusu kapağının ortasında, bölme plakası hizasındaki saplamalardan (M1–M7) damlama başladı.','bad'); await ramp(7.5,800); await wait(900);
+    await retorque('Lmid'); log('Basınç altında orta saplamalar tork anahtarıyla tek tek denendi: hepsi tam torkta, anahtar daha fazla dönmüyor. Damlama sürüyor.','bad'); await wait(800);
+    focus('donus'); S.leakR=true; render();
+    log('Dönüş kutusu kapağı da kontrol edildi: alt kısımda, iki yarımın birleştiği yerde hafif damlama var.','bad'); await wait(2400); focus('kapak');
+    await ramp(6.4,1600); log('Basınç tutmuyor: 7.5 bardan 6.4 bara düştü. Su kutusu kapağında çevre saplamaları kuru. Dönüş kutusu kapağında alt birleşimdeki hafif damlama sürüyor.','bad',10); return 'fail'; }},
+ {t:'Tork kontrolü ve karar', d:'Basınç altındayken saplama torkları kontrol edilir, kaçağın nedeni belirlenir.',
+  run:async()=>{ focus('kapak'); await wait(600);
+    log('Su kutusu kapağı: test sırasındaki anahtar kontrolüne göre bütün saplamalar hedef torkta (örnek 3/4" için 270 N·m). Gevşek saplama yok.');
+    focus('donus'); await wait(1400); S.lowTq=true; render(); log('Dönüş kutusu kapağı: alt saplamalar %60 kademesinde kalmış, ilk kapamada son kademe atlanmış (sarı halkalı saplamalar). Delik büyütme gerekmez, yeniden torklanacak.','fix'); await wait(900); focus('kapak');
+    await wait(400); log('Orta hatta 3/4" saplamalar contayı yeterince sıkamıyor. Daha fazla sıkmak saplamayı zorlar.','bad');
+    log('Karar: kapağın ortasındaki 7 saplama deliği kapakta ve ekipman tarafında 3/4"ten 7/8"e büyütülecek. Çevredeki 40 saplama 3/4" kalacak.','fix'); return 'done'; }},
+ {t:'Basınç boşaltma, kapağın sökülmesi', d:'Su tarafı boşaltılır. Sağ yarım kapağa sapan bağlanır, saplamaları sökülür ve vinçle alınır; ardından sol yarım kapak aynı şekilde alınır.',
+  run:async()=>{ await ramp(0,700); S.tubes=null; S.leak=false; S.leakR=false; gauge('bar',10,'Gösterge boşta',null);
+    setStatus('work','Onarım sürüyor'); render(); focus('onarim');
+    await lift('covLA','off'); log('Sağ yarıma iki sapan bağlandı, 20 saplaması söküldü; yarım kapak vinçle alınıp takozlara yatırıldı.','fix',25);
+    await lift('covLB','off'); log('Sol yarıma sapanlar bağlandı, 20 çevre ve 7 orta saplama söküldü; yarım kapak vinçle alınıp takozlara yatırıldı.','fix',25); S.perim=false; render();
+    await gasket('L','off'); log('Kaçıran conta söküldü, flanş ve bölme plakası yüzeyi temizlendi.','fix',15); return 'done'; }},
+ {t:'Kapakta orta delikleri büyüt', d:'Kapağın ortasındaki 7 saplama deliği 3/4" saplama ölçüsünden 7/8" saplama ölçüsüne manyetik matkapla büyütülür.', mode:'cover',
+  hint:'Takozdaki sol yarım kapağın kenarındaki orta deliklere tıklayarak tek tek delebilirsiniz.',
+  run:async()=>{ focus('onarim'); for(const s of mid){ if(s.cover!=='7/8'){ S.drill={side:'cover',j:s.j}; render(); await wait(850); drill(s,'cover'); } }
+    S.drill=null; render(); log('Kapak: ortadaki 7 delik 7/8" ölçüsüne büyütüldü, çapaklar alındı.','fix',45); return 'done'; }},
+ {t:'Ekipman tarafında delikleri büyüt', d:'Bölme plakası üzerindeki 7 karşılık deliği matkapla büyütülür, ardından her deliğe kılavuz koluyla 7/8"-9 UNC diş çekilir.', mode:'body',
+  hint:'Su kutusunun ağzında, bölme plakası üzerindeki deliklere tıklayarak işleyebilirsiniz.',
+  run:async()=>{ focus('onarim'); for(const s of mid){ if(s.body!=='7/8'){ S.drill={side:'body',j:s.j}; render(); await wait(850); S.drill=null; S.tap={j:s.j}; render(); await wait(1200); S.tap=null; drill(s,'body'); } }
+    S.drill=null; render(); log('Ekipman tarafı: 7 delik büyütüldü, 7/8"-9 UNC diş açıldı, mastarla kontrol edildi.','fix',70); return 'done'; }},
+ {t:'Yeni saplama, conta ve tork', d:'Önce sol, sonra sağ yarım kapak yeni contayla vinçle yerine alınır. Ortaya 7/8", çevreye 3/4" saplama takılır ve üç kademede çapraz sırayla torklanır.',
+  run:async()=>{ focus('donus'); await wait(1200); await retorque(); S.lowTq=false; render(); log('Dönüş kutusu kapağının alt saplamaları tork anahtarıyla çapraz sırayla, üç kademede (%30, %60, %100) yeniden torklandı.','fix',20); await wait(600);
+    focus('onarim'); await gasket('L','on'); await lift('covLB','home','7/8'); await lift('covLA','home'); focus('kapak'); S.perim=true; render();
+    log('Yeni conta yerleştirildi. Ortadaki 7 saplama 7/8", çevredeki 40 saplama 3/4".','fix',25);
+    await retorque('L');
+    log('Tork %30, %60, %100 kademeleriyle tamamlandı (örnek: 7/8" için 430 N·m, 3/4" için 270 N·m).','fix',30); return 'done'; }},
+ {t:'Hidrostatik tekrar testi', d:'Su tarafı yeniden 7.5 bara çıkarılır ve 30 dakika basınç tutma izlenir.',
+  run:async()=>{ focus('kapak'); gauge('bar',10,'Su tarafı · hedef 7.5 bar',7.5); S.tubes='water'; render(); await ramp(7.5,2000);
+    log('7.5 bar. Su kutusu kapağının ortası ve çevresi kuru.'); await wait(1300);
+    focus('donus'); await wait(1300); log('Dönüş kutusu kapağı da kuru, alt birleşimde damlama yok.','good'); await wait(900); focus('kapak');
+    log('30 dakika bekleme: basınç 7.5 bar, düşüş yok. Kaçak kesildi.','good',30);
+    setStatus('ok','Kaçak kesildi · hidrostatik test geçti');
+    await ramp(0,600); S.tubes=null; render(); return 'pass'; }},
+ {t:'Vakum düşme testi', d:'Gövde ejektör paketiyle vakuma alınır, emiş kapatılır ve belirli sürede vakum kaybı ölçülür.',
+  run:async()=>{ focus('ejektor'); S.ej=true; G.v=101.3; gauge('kPa(a)',101.3,'Gövde tarafı · mutlak basınç',10); S.shell='vac'; render(); log('Tahrik buharı açıldı, ejektörler gövdeden havayı çekiyor.'); await ramp(10,3400); S.ej=false; render();
+    log('Gövde 10.0 kPa(a) basınca çekildi, ejektör emişi kapatıldı.',null,25); await ramp(10.4,1400);
+    log('10 dakikada basınç 10.0 → 10.4 kPa(a). Vakum kaybı kabul sınırı içinde (örnek sınır 1.0 kPa).','good',10); return 'pass'; }},
+ {t:'Devreye alma ve rapor', d:'Kilitler kaldırılır, soğutma suyu açılır, vakum kurulur ve çalışma şartlarında kapak izlenir.',
+  run:async()=>{ focus('genel'); S.tubes='water'; S.cw=true; render();
+    log('Soğutma suyu açıldı: alt nozuldan girip 1. geçişten dönüş kutusuna, oradan 2. geçişle ısınmış olarak üst nozula gidiyor.'); await wait(2800);
+    focus('pompa'); S.ej=true; S.pump=true; render(); gauge('kPa(a)',101.3,'Kondenser basıncı · işletmede',11.9); await ramp(11.9,1600);
+    log('Kondensat pompası çalışıyor, hotwell seviyesi kontrol altında. Ejektörler vakumu tutuyor.'); await wait(1800);
+    focus('genel'); S.steam=true; render();
+    log('Türbin devreye alındı: egzoz buharı üstten gövdeye giriyor, boruların dış yüzeyinde yoğuşup hotwell\'e damlıyor.'); await wait(3000);
+    focus('ejektor'); S.gas=true; render();
+    log('Yoğuşmayan gazlar (sızan hava) demetin ortasındaki hava soğutma bölümünde toplanıyor, vent hattından ejektörlerle çekilip atmosfere atılıyor.'); await wait(3200); focus('genel');
+    log('Soğutma suyu, kondensat pompası ve ejektörler devrede; kondenser basıncı 11.9 kPa(a). Su kutusu kapağı kuru.','good',40);
+    log('Rapor: su kutusu kapağında ortadaki 7 saplama (M1–M7) kapakta ve ekipman tarafında 3/4" → 7/8". Dönüş kutusu kapağının alt saplamaları yeniden torklandı. Shell, tüp, ring, hidrostatik ve vakum testleri geçti.','good');
+    setStatus('ok','Bakım tamamlandı · kaçak yok'); return 'pass'; }}
+];
+
+function drill(s,side){ s[side]='7/8'; render(); log(s.name+': '+(side==='cover'?'kapak deliği':'ekipman tarafı')+' 3/4" → 7/8"'+(side==='body'?', kılavuzla 7/8"-9 UNC diş çekildi.':'.'),'fix',7); }
+async function runStep(){
+  if(busy||cur>=steps.length) return;
+  busy=true; S.st[cur]='run'; render();
+  const r=await steps[cur].run();
+  S.st[cur]=r; cur++; busy=false;
+  if(pendingReset){ init(); return; }                       // adım sürerken Sıfırla'ya basıldıysa şimdi sıfırla
+  render();
+  if(auto){ if(cur<steps.length){ await wait(600); if(auto) runStep(); } else { auto=false; render(); } }
+}
+async function studAct(j,side){
+  const s=mid[j]; if(!s||busy||cur>=steps.length||S.drill||S.tap) return;
+  const mode=steps[cur].mode; if(!mode||mode!==side||s[mode]==='7/8') return;
+  S.drill={side:mode,j}; render(); await wait(850); S.drill=null;
+  if(mode==='body'){ S.tap={j}; render(); await wait(1200); S.tap=null; }
+  if(s[mode]==='7/8'){ render(); return; }
+  drill(s,mode);
+  if(mid.every(x=>x[mode]==='7/8')) runStep();
+}
+
+const PILL={run:['run','sürüyor'],pass:['pass','geçti'],warn:['done','iz var'],fail:['fail','KAÇAK'],done:['done','yapıldı']};
+function render(){
+  $('steps').innerHTML=steps.map((s,i)=>{ const p=PILL[S.st[i]]||['','bekliyor'];
+    return '<li class="'+(i===cur?'cur':'')+'"><span class="n">'+String(i+1).padStart(2,'0')+'</span><span>'+s.t+'</span><span class="pill '+p[0]+'">'+p[1]+'</span></li>'; }).join('');
+  const end=cur>=steps.length, c=steps[Math.min(cur,steps.length-1)];
+  const tip=$('tip'); tip.innerHTML='<b></b> <span></span>';
+  tip.firstChild.textContent=end?'Bakım tamamlandı.':'Adım '+(cur+1)+'/'+steps.length+' · '+c.t+':';
+  tip.lastChild.textContent=end?'Bütün testler yapıldı. Yeniden izlemek için Sıfırla düğmesine basın.':c.d;
+  if(!end&&c.hint&&!busy){ const h=document.createElement('span'); h.className='hint'; h.textContent=c.hint; tip.appendChild(h); }
+  $('btnStep').disabled=busy||end||auto||!!S.drill||!!S.tap; $('btnAuto').disabled=busy||end||auto||!!S.drill||!!S.tap;
+  const cell=(v,chg)=>'<td class="m'+(chg?' chg':'')+'">'+v+'</td>';
+  const cD=mid.filter(s=>s.cover==='7/8').length, bD=mid.filter(s=>s.body==='7/8').length, m=mid[NM-1];
+  const cv=cD===NM?'7/8"':cD?cD+'/'+NM+' → 7/8"':'3/4"', bv=bD===NM?'7/8"-9 UNC':bD?bD+'/'+NM+' → 7/8"':'3/4"-10 UNC';
+  $('tbl').innerHTML='<tr><td>Orta · 7 adet (M1–M7)</td>'+cell(cv,cD>0)+cell(bv,bD>0)+cell(m.stud?m.stud+'"':'sökülü',m.stud==='7/8')+'</tr>'+
+    '<tr><td>Çevre · 40 adet</td>'+cell('3/4"')+cell('3/4"-10 UNC')+cell(S.perim?'3/4"':'sökülü')+'</tr>';
+  if(V) V.sync();
+}
+
+/* ================= 3D sahne ================= */
+function build3D(){
+  const T=THREE, view=$('view');
+  const ren=new T.WebGLRenderer({antialias:true}); ren.setPixelRatio(Math.min(devicePixelRatio,2)); view.insertBefore(ren.domElement, $('tip'));
+  const scene=new T.Scene(); scene.background=new T.Color(0x0e1216); scene.fog=new T.Fog(0x0e1216,30,70);
+  const cam=new T.PerspectiveCamera(45,1,.1,200); cam.position.set(-8,7.5,-12.5);
+  const ctl=new T.OrbitControls(cam,ren.domElement); ctl.target.set(0,3,-.2); ctl.enableDamping=true; ctl.minDistance=2; ctl.maxDistance=40; ctl.maxPolarAngle=1.55;
+  scene.add(new T.HemisphereLight(0xdfe8ff,0x1a1d20,.85));
+  const dl=new T.DirectionalLight(0xffffff,.9); dl.position.set(-6,12,-9); scene.add(dl);
+  const dl2=new T.DirectionalLight(0x88aaff,.3); dl2.position.set(8,5,6); scene.add(dl2);
+  scene.add(new T.GridHelper(40,40,0x2c3640,0x1b2228));
+  const floor=new T.Mesh(new T.PlaneGeometry(40,40),new T.MeshStandardMaterial({color:0x12171b,roughness:1})); floor.rotation.x=-Math.PI/2; floor.position.y=-.01; scene.add(floor);
+
+  const M=(color,o)=>new T.MeshStandardMaterial(Object.assign({color,metalness:.55,roughness:.5,side:T.DoubleSide},o||{}));
+  const HX=g=>{g.rotateZ(Math.PI/2);return g};
+  const add=(p,g,m,x,y,z)=>{const me=new T.Mesh(g,m); me.position.set(x||0,y||0,z||0); p.add(me); return me};
+  const pipe=(p,a,b,r,m)=>{const A=new T.Vector3(...a),B=new T.Vector3(...b),d=B.clone().sub(A),L=d.length();
+    const me=add(p,new T.CylinderGeometry(r,r,L,16),m); me.position.copy(A).add(B).multiplyScalar(.5); me.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()); return me};
+  const ringGeo=(rin,rout,t)=>HX(new T.LatheGeometry([[rin,-t/2],[rout,-t/2],[rout,t/2],[rin,t/2],[rin,-t/2]].map(p=>new T.Vector2(p[0],p[1])),48));
+  const halfB=(r,L)=>HX(new T.CylinderGeometry(r,r,L,48,1,true,-Math.PI/2,Math.PI));
+  const halfF=(r,L)=>HX(new T.CylinderGeometry(r,r,L,48,1,true,Math.PI/2,Math.PI));
+  const front=[];
+
+  /* sabit gövde */
+  const mShell=M(0x6f8090), mFl=M(0x7b8792), mTS=M(0x8a94a0), mWB=M(0x2f6fb5), mCov=M(0x2a5f9c);
+  const mStud=M(0x23272b,{metalness:.9,roughness:.3}), mSt78=M(0xf0a030,{metalness:.8,roughness:.35}), mFlash=M(0x3d9bff,{emissive:0x1d5fb0});
+  add(scene,halfB(1.6,8),mShell,0,3,0); front.push(add(scene,halfF(1.6,8),mShell,0,3,0));
+  [-2.6,2.6].forEach(x=>add(scene,new T.BoxGeometry(.35,1.5,2.6),M(0x3a444d),x,.75,0));
+  [-1,1].forEach(s=>{ add(scene,HX(new T.CylinderGeometry(1.92,1.92,.12,48)),mTS,s*4,3,0); add(scene,ringGeo(1.6,1.92,.135),mFl,s*3.8475,3,0); });
+  [-2,0,2].forEach(x=>add(scene,HX(new T.CylinderGeometry(1.52,1.52,.04,40)),M(0x9aa3ad,{transparent:true,opacity:.28,depthWrite:false}),x,3,0));
+  /* boru demeti */
+  const tubes=[], tubesA=[];
+  for(let y=-1.36;y<=1.36;y+=.17)for(let z=-1.36;z<=1.36;z+=.17){ if(Math.hypot(y,z)>1.36||Math.abs(z)<.09)continue; if(y>.1&&Math.abs(Math.abs(z)-.6)<.07)continue; (Math.abs(z)<.36&&y<-.1&&y>-.68?tubesA:tubes).push([y,z]); }
+  const mTube=M(0xc9a24a,{metalness:.7,roughness:.35});
+  const im=new T.InstancedMesh(HX(new T.CylinderGeometry(.045,.045,8.16,8)),mTube,tubes.length), o=new T.Object3D();
+  tubes.forEach((p,i)=>{o.position.set(0,3+p[0],p[1]);o.updateMatrix();im.setMatrixAt(i,o.matrix)}); scene.add(im);
+  /* hava soğutma bölümü: ayrı borular ve saçlar */
+  const mAir=M(0xe0b860,{metalness:.7,roughness:.35}), imA=new T.InstancedMesh(HX(new T.CylinderGeometry(.045,.045,8.16,8)),mAir,tubesA.length);
+  tubesA.forEach((p,i)=>{o.position.set(0,3+p[0],p[1]);o.updateMatrix();imA.setMatrixAt(i,o.matrix)}); scene.add(imA);
+  const mBaf=M(0xd9682b,{metalness:.3,roughness:.7});
+  add(scene,new T.BoxGeometry(7.8,.03,.9),mBaf,0,2.94,0);
+  [-.44,.44].forEach(z=>add(scene,new T.BoxGeometry(7.8,.55,.03),mBaf,0,2.66,z));
+  const testTubes=Array.from({length:9},(_,i)=>tubes[Math.floor((i+.5)/9*tubes.length)]);
+  const oneTube=add(scene,HX(new T.CylinderGeometry(.075,.075,8.3,10)),M(0xffc20e,{emissive:0x7a5c00}),0,3,0);
+  /* buhar girişi, körük, hotwell */
+  const dome=new T.CylinderGeometry(.95,1.75,1.3,4,1,true); dome.rotateY(Math.PI/4);
+  add(scene,dome,M(0x7f8c99),0,5.1,0).scale.set(1.75,1,.72);
+  for(let i=0;i<4;i++){const t=add(scene,new T.TorusGeometry(.72,.07,10,40),M(0xb7c0c9,{metalness:.8,roughness:.3}),0,5.85+i*.13,0);t.rotation.x=Math.PI/2;t.scale.set(1.75,.72,1)}
+  add(scene,new T.BoxGeometry(2.9,.12,1.3),M(0x4d5a66),0,6.4,0);
+  add(scene,new T.BoxGeometry(2.6,1.0,1.3),M(0x5d6c7a,{transparent:true,opacity:.55}),0,1.0,0);
+  add(scene,new T.BoxGeometry(2.5,.55,1.2),M(0x39d5e6,{transparent:true,opacity:.55,metalness:0}),0,.8,0);
+  /* kondensat pompası */
+  const mP=M(0x2e8b57);
+  pipe(scene,[0,.5,0],[0,.3,0],.12,mP); pipe(scene,[0,.3,0],[2.2,.3,0],.12,mP);
+  add(scene,HX(new T.CylinderGeometry(.3,.3,.35,20)),mP,2.4,.35,0); add(scene,HX(new T.CylinderGeometry(.22,.22,.7,20)),M(0x1f5f3c),2.95,.35,0);
+  pipe(scene,[2.4,.6,0],[2.4,1.5,0],.1,mP);
+  /* vent hattı ve ejektör paketi (z=3) */
+  const mV=M(0xa8b23c), mEj=M(0xc74a3a), mHog=M(0x8a5ad6), mIC=M(0x4f8f9f), mMS=M(0xdcdcdc), mSk=M(0x3a444d);
+  pipe(scene,[0,2.7,.44],[0,2.7,3],.1,mV); pipe(scene,[0,2.7,3],[0,4.6,3],.1,mV); pipe(scene,[-.3,4.6,3],[.3,4.6,3],.1,mV);
+  function ejector(x0,x1,m){ const sg=Math.sign(x1-x0), L=Math.abs(x1-x0);
+    add(scene,new T.SphereGeometry(.2,16,12),m,x0,4.6,3);
+    const c1=add(scene,HX(new T.CylinderGeometry(.07,.17,L*.3,16)),m,x0+sg*L*.25,4.6,3); if(sg<0) c1.rotation.y=Math.PI;
+    add(scene,HX(new T.CylinderGeometry(.07,.07,L*.2,16)),m,x0+sg*L*.5,4.6,3);
+    const c2=add(scene,HX(new T.CylinderGeometry(.15,.07,L*.4,16)),m,x0+sg*L*.8,4.6,3); if(sg<0) c2.rotation.y=Math.PI; }
+  ejector(.3,1.6,mEj); ejector(2.8,4.2,mEj); ejector(-.3,-1.6,mHog);
+  add(scene,HX(new T.CylinderGeometry(.33,.33,2.2,24)),mIC,2,3.7,3); add(scene,HX(new T.CylinderGeometry(.33,.33,1.9,24)),mIC,4.45,3.7,3);
+  pipe(scene,[1.6,4.6,3],[1.6,3.95,3],.09,mIC); pipe(scene,[2.8,3.95,3],[2.8,4.6,3],.09,mIC);
+  pipe(scene,[4.2,4.6,3],[4.2,3.95,3],.09,mIC); pipe(scene,[5.1,3.95,3],[5.1,6,3],.09,mIC);
+  pipe(scene,[-1.6,4.6,3],[-1.6,5.2,3],.12,mHog); pipe(scene,[-1.6,5.2,3],[-1.6,6.2,3],.2,mHog);
+  pipe(scene,[-.3,5.4,3],[2.8,5.4,3],.06,mMS); [-.3,.3,2.8].forEach(x=>pipe(scene,[x,5.4,3],[x,4.75,3],.05,mMS)); pipe(scene,[1.2,5.4,3],[1.2,5.4,4.2],.06,mMS);
+  [1,3,5].forEach(x=>add(scene,new T.BoxGeometry(.1,3.35,.1),mSk,x,1.68,3)); add(scene,new T.BoxGeometry(5.2,.08,.6),mSk,3,3.33,3);
+  /* akış tanecikleri: hat boyunca ilerleyen küreler */
+  function flow(pts,n,color,r){ const P=pts.map(p=>new T.Vector3(...p)), seg=[], m=new T.MeshBasicMaterial({color,depthTest:false,transparent:true,opacity:.95}); let tot=0;
+    for(let i=1;i<P.length;i++){ const l=P[i].distanceTo(P[i-1]); seg.push(l); tot+=l; }
+    const ms=Array.from({length:n},()=>{ const d=add(scene,new T.SphereGeometry(r,8,8),m); d.renderOrder=4; d.visible=false; return d; });
+    return { show(v){ ms.forEach(d=>d.visible=v); },
+      tick(t,speed){ ms.forEach((d,i)=>{ let u=((t*speed/tot+i/n)%1)*tot, k=0; while(k<seg.length-1&&u>seg[k]){ u-=seg[k]; k++; } d.position.lerpVectors(P[k],P[k+1],Math.min(1,u/seg[k])); }); } }; }
+  const fGas=flow([[0,2.7,.44],[0,2.7,3],[0,4.6,3],[.3,4.6,3],[1.6,4.6,3],[1.6,3.95,3],[2.8,3.95,3],[2.8,4.6,3],[4.2,4.6,3],[4.2,3.95,3],[5.1,3.95,3],[5.1,6,3]],26,0xc8f03c,.06);
+  const fSteam=flow([[1.2,5.4,4.2],[1.2,5.4,3],[.3,5.4,3],[.3,4.75,3]],8,0xffffff,.045), fSteam2=flow([[1.2,5.4,3],[2.8,5.4,3],[2.8,4.75,3]],6,0xffffff,.045);
+  const fCond=flow([[0,.75,0],[0,.3,0],[2.2,.3,0],[2.4,.35,0],[2.4,1.5,0]],12,0x39d5e6,.07);
+  const fan=add(scene,new T.BoxGeometry(.05,.4,.07),M(0xffc20e),3.33,.35,0);
+  /* soğutma suyu: soğuk 1. geçiş (z<0), ılık 2. geçiş (z>0) */
+  const fCW=[];
+  [-.85,0,.85].forEach(h=>{
+    fCW.push(flow([[-4.55,.1,-.75],[-4.55,1.7,-.75],[-4.5,3+h,-.7],[4.5,3+h,-.7],[4.75,3+h,0]],14,0xbfe3ff,.065));
+    fCW.push(flow([[4.75,3+h,0],[4.5,3+h,.7],[-4.5,3+h,.7],[-4.55,4.4,.75],[-4.55,5.9,.75]],14,0xffa24a,.065)); });
+  /* buhar: üstten girer, demete yayılır (beyaz); yoğuşur, hotwell'e iner (camgöbeği) */
+  /* yoğuşmayan gaz: demetten ortadaki hava soğutma bölümüne, oradan vent çıkışına */
+  const fNc=[];
+  [[-3.2,3.9,-.9],[-1.8,3.7,.9],[1.8,3.7,-.9],[3.2,3.9,.9],[-2.6,2.2,.8],[2.6,2.2,-.8]].forEach(p=>{
+    // saçların dışından aşağı iner, yan saçın alt kenarının (y≈2.39) altından girer, içeride yükselip vent çıkışına gider
+    const sg=Math.sign(p[2]), pts=[p];
+    if(p[1]>2.6) pts.push([p[0]*.75,2.6,sg*.72]);
+    pts.push([p[0]*.55,2.2,sg*.58],[p[0]*.42,2.2,sg*.22],[p[0]*.25,2.6,sg*.18],[0,2.7,.2],[0,2.7,.44]);
+    fNc.push(flow(pts,9,0xc8f03c,.05)); });
+  const fSt=[], fCd=[];
+  [-3.2,-1.6,0,1.6,3.2].forEach((dx,i)=>{ const z=(i%2?.6:-.6);
+    fSt.push(flow([[dx*.25,6.5,0],[dx*.3,5.3,0],[dx*.7,4.5,z*.6],[dx,3.9,z],[dx,3.0,z]],9,0xe8eaf0,.07));
+    fCd.push(flow([[dx,3.0,z],[dx,1.55,z*.4],[dx*.3,1.45,0],[dx*.15,.9,0]],6,0x39d5e6,.05)); });
+  /* akışkanlar */
+  const mFluid=new T.MeshStandardMaterial({color:0x3d9bff,transparent:true,opacity:.3,depthWrite:false,metalness:0,roughness:.4});
+  const shellFluid=add(scene,HX(new T.CylinderGeometry(1.56,1.56,7.9,40)),mFluid,0,3,0);
+  const mBoxW=new T.MeshStandardMaterial({color:0x3d9bff,transparent:true,opacity:.45,depthWrite:false,metalness:0});
+
+  /* su kutuları (sol: sökülebilir grup) */
+  const gBoxL=new T.Group(), gBoxR=new T.Group(), gCovL=new T.Group(), gCovR=new T.Group(), gCovA=new T.Group(), gCovRA=new T.Group(); scene.add(gBoxL,gBoxR,gCovL,gCovR,gCovA,gCovRA); // gCovA/gCovRA: sağ yarım (z>0), gCovL/gCovR: sol yarım (z<0)
+  function waterBox(g,s){
+    add(g,halfB(1.6,.95),mWB,s*4.55,3,0); front.push(add(g,halfF(1.6,.95),mWB,s*4.55,3,0));
+    add(g,ringGeo(1.6,1.92,.135),mFl,s*4.1525,3,0); add(g,ringGeo(1.6,1.92,.135),mFl,s*4.9575,3,0);
+    return add(g,HX(new T.CylinderGeometry(1.55,1.55,.9,32)),mBoxW,s*4.55,3,0);
+  }
+  const boxWL=waterBox(gBoxL,-1), boxWR=waterBox(gBoxR,1);
+  const mPart=M(0xd98a2b);
+  add(gBoxL,new T.BoxGeometry(.95,3.18,.06),mPart,-4.55,3,0);
+  add(gBoxL,new T.BoxGeometry(.07,3.18,.24),mPart,-4.99,3,0); // bölme plakası saplama yüzü
+  pipe(gBoxL,[-4.55,1.65,-.75],[-4.55,.55,-.75],.38,mWB); pipe(gBoxL,[-4.55,.5,-.75],[-4.55,.08,-.75],.38,M(0x3d9bff));
+  pipe(gBoxL,[-4.55,4.35,.75],[-4.55,5.4,.75],.38,mWB); pipe(gBoxL,[-4.55,5.45,.75],[-4.55,5.9,.75],.38,M(0xff8a3d));
+  /* test ringi */
+  const ring=add(scene,ringGeo(1.6,1.95,.16),M(0xffc20e,{emissive:0x5a4300}),-4.15,3,0);
+
+  /* kapaklar */
+  function perim(g,x,sg){
+    const L=[]; for(let i=0;i<NPER;i++){ const a=(i+.5)/NPER*6.2832, z=1.83*Math.sin(a); if(z*sg>0) L.push([3+1.83*Math.cos(a),z]); }
+    const st=new T.InstancedMesh(HX(new T.CylinderGeometry(.03,.03,.44,8)),mStud,L.length), nu=new T.InstancedMesh(HX(new T.CylinderGeometry(.06,.06,.055,6)),mStud,L.length*2);
+    L.forEach((p,i)=>{ const y=p[0], z=p[1];
+      o.position.set(x,y,z);o.updateMatrix();st.setMatrixAt(i,o.matrix);
+      o.position.set(x+.17,y,z);o.updateMatrix();nu.setMatrixAt(i*2,o.matrix); o.position.set(x-.17,y,z);o.updateMatrix();nu.setMatrixAt(i*2+1,o.matrix); });
+    st.frustumCulled=nu.frustumCulled=false; g.add(st,nu);
+    const put=(i,vis,dx)=>{ const p=L[i]; o.scale.setScalar(vis?1:1e-5);
+      o.position.set(x+dx,p[0],p[1]);o.updateMatrix();st.setMatrixAt(i,o.matrix);
+      o.position.set(x+dx+.17,p[0],p[1]);o.updateMatrix();nu.setMatrixAt(i*2,o.matrix);
+      o.position.set(x+dx-.17,p[0],p[1]);o.updateMatrix();nu.setMatrixAt(i*2+1,o.matrix);
+      o.scale.setScalar(1); st.instanceMatrix.needsUpdate=nu.instanceMatrix.needsUpdate=true; };
+    return {n:L.length,x,put,pos:i=>L[i]};
+  }
+  const halfDisc=f=>HX(new T.CylinderGeometry(1.92,1.92,.1,48,1,false,(f?1:-1)*Math.PI/2,Math.PI));
+  [[gCovA,gCovL,-1],[gCovRA,gCovR,1]].forEach(([a,b,s])=>{ add(a,halfDisc(0),mCov,s*5.1,3,0); add(b,halfDisc(1),mCov,s*5.1,3,0); add(b,new T.BoxGeometry(.06,3.84,.18),mCov,s*5.18,3,0); });
+  const PER={covLA:perim(gCovA,-5.03,1),covLB:perim(gCovL,-5.03,-1),covRA:perim(gCovRA,5.03,1),covRB:perim(gCovR,5.03,-1)};
+  /* orta saplamalar, delik işaretleri, tıklama hedefleri */
+  const mHole=M(0x0b0f12,{metalness:.2,roughness:.9}), mHoleBig=M(0xf0a030,{emissive:0x5a3200}), mTarget=M(0xffc20e,{emissive:0x7a5c00});
+  const mLeak=new T.MeshBasicMaterial({color:0xff5a4f,transparent:true}), hitMat=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false});
+  const studM=[], covHole=[], bodyHole=[], leakRing=[], hitCover=[], hitBody=[];
+  for(let j=0;j<NM;j++){ const y=MIDY(j);
+    const sg=new T.Group(); sg.position.set(-5.12,y,0); gCovL.add(sg);
+    const a=add(sg,HX(new T.CylinderGeometry(.04,.04,.5,10)),mStud), b=add(sg,HX(new T.CylinderGeometry(.085,.085,.07,6)),mStud,-.14,0,0); studM.push({g:sg,a,b});
+    const ch=add(gCovL,new T.TorusGeometry(.11,.02,8,24),mHole,-5.215,y,0); ch.rotation.y=Math.PI/2; covHole.push(ch);
+    const bh=add(gBoxL,HX(new T.CylinderGeometry(.05,.05,.03,16)),mHole,-5.03,y,0); bodyHole.push(bh);
+    const lr=add(gCovL,new T.TorusGeometry(.17,.025,8,24),mLeak,-5.23,y,0); lr.rotation.y=Math.PI/2; leakRing.push(lr);
+    const h1=add(gCovL,new T.SphereGeometry(.19,8,8),hitMat,-5.2,y,0); h1.userData={j,side:'cover'}; hitCover.push(h1);
+    const h2=add(gBoxL,new T.SphereGeometry(.19,8,8),hitMat,-5.05,y,0); h2.userData={j,side:'body'}; hitBody.push(h2);
+  }
+  /* damlalar ve su birikintisi */
+  const mDrop=new T.MeshStandardMaterial({color:0x3d9bff,emissive:0x12406f,metalness:0,roughness:.2});
+  const drops=Array.from({length:21},(_,i)=>{const d=add(scene,new T.SphereGeometry(.04,8,8),mDrop); d.userData={j:i%NM,ph:Math.random()}; return d});
+  const puddle=add(scene,new T.CylinderGeometry(.7,.7,.01,32),new T.MeshStandardMaterial({color:0x3d9bff,transparent:true,opacity:.5,metalness:0,roughness:.1}),-5.35,.01,0);
+  /* dönüş kutusu kapağı: alt birleşimde hafif kaçak */
+  const leakR=add(scene,new T.TorusGeometry(.22,.03,8,24),mLeak,5.23,1.3,0); leakR.rotation.y=Math.PI/2;
+  const dropsR=Array.from({length:6},(_,i)=>{ const d=add(scene,new T.SphereGeometry(.04,8,8),mDrop); d.userData={ph:i/6}; return d; });
+  const puddleR=add(scene,new T.CylinderGeometry(.4,.4,.01,24),puddle.material,5.35,.01,0);
+  /* manyetik matkap */
+  const gDrill=new T.Group(); scene.add(gDrill);
+  add(gDrill,new T.BoxGeometry(.3,.4,.26),M(0xd43d2f),-.42,.08,0); const gBit=new T.Group(); gBit.position.set(-.13,0,0); gDrill.add(gBit);
+  add(gBit,HX(new T.CylinderGeometry(.045,.045,.3,10)),M(0xcfd6dc,{metalness:.9,roughness:.2}));
+  const mFlute=M(0x23272b); add(gBit,new T.BoxGeometry(.28,.012,.115),mFlute); add(gBit,new T.BoxGeometry(.28,.115,.012),mFlute);   // helis olukları: dönüş görünsün
+  const mChip=new T.MeshBasicMaterial({color:0xffb347}), chips=Array.from({length:10},()=>add(gDrill,new T.SphereGeometry(.018,6,6),mChip));
+  add(gDrill,new T.BoxGeometry(.12,.12,.3),M(0x23272b),-.42,-.18,0);
+  /* kılavuz: dişli uç ve T kol */
+  const gTap=new T.Group(), gTapR=new T.Group(); gTap.add(gTapR); scene.add(gTap);
+  add(gTapR,HX(new T.CylinderGeometry(.05,.038,.26,10)),M(0xd9b34a,{metalness:.9,roughness:.25}),-.1,0,0);
+  [-.02,-.06,-.1,-.14,-.18].forEach(x=>add(gTapR,HX(new T.CylinderGeometry(.06,.06,.012,10)),mFlute,x,0,0));
+  add(gTapR,new T.BoxGeometry(.09,.09,.09),mFlute,-.27,0,0); add(gTapR,new T.BoxGeometry(.04,.78,.04),M(0xcfd6dc,{metalness:.9,roughness:.2}),-.27,0,0);
+  /* etiketler */
+  function label(text,x,y,z,p){ const c=document.createElement('canvas'); c.width=512; c.height=80; const g=c.getContext('2d');
+    g.font='600 38px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle='rgba(14,18,22,.75)';
+    const w=g.measureText(text).width+36; g.fillRect(256-w/2,8,w,64); g.fillStyle='#eef1f4'; g.fillText(text,256,41);
+    const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,transparent:true})); sp.scale.set(3.2,.5,1); sp.position.set(x,y,z); sp.renderOrder=5; (p||scene).add(sp); return sp; }
+  label('Türbin egzoz buharı',0,7.0,0); label('Hotwell',0,.15,-1.2); label('Kondensat pompası',2.7,1.9,0); label('Ejektör paketi',2.6,6.5,3); label('Gövde · boru demeti',0,4.95,-1.9); label('Hava soğutma bölümü',-2.2,2.25,-1.75);
+  label('Su kutusu',-4.55,6.35,0,gBoxL); label('Dönüş kutusu',4.55,5.35,0,gBoxR); label('Su kutusu kapağı',-5.2,.75,0,gCovL);
+  const ringLbl=label('Test ringi',-4.15,5.4,0);
+
+  /* konumlar ve hareket */
+  const HALF={covLA:{g:gCovA,s:-1,sg:1},covLB:{g:gCovL,s:-1,sg:-1},covRA:{g:gCovRA,s:1,sg:1},covRB:{g:gCovR,s:1,sg:-1}};
+  const OBJ={boxL:gBoxL,covLA:gCovA,covLB:gCovL,covRA:gCovRA,covRB:gCovR};
+  const POSE={boxL:{home:[0,0,0],off:[-2.7,0,0]},covLA:{home:[0,0,0],off:[-1.5,-.9,3.0]},covLB:{home:[0,0,0],off:[.6,-.9,-4.4]},covRA:{home:[0,0,0],off:[1.5,-.9,3.0]},covRB:{home:[0,0,0],off:[-.6,-.9,-4.4]}};
+  function tween(ms,fn){ const t0=performance.now(), dur=Math.max(60,ms*K);
+    return new Promise(res=>{ (function f(t){ let k=Math.min(1,(t-t0)/dur); fn(k*k*(3-2*k)); k<1?requestAnimationFrame(f):res(); })(t0); }); }
+  function move(name,pose,ms){ const ob=OBJ[name], to=new T.Vector3(...POSE[name][pose]), from=ob.position.clone(); return tween(ms,k=>ob.position.lerpVectors(from,to,k)); }
+  /* takozlar */
+  const mWood=M(0x8a6a3a,{metalness:0,roughness:.9});
+  for(const n in HALF){ const h=HALF[n], p=POSE[n].off; [-.5,.5].forEach(dz=>add(scene,new T.BoxGeometry(.5,.18,.3),mWood,h.s*5.1+p[0],.09,p[2]+h.sg*.95+dz)); }
+  /* vinç: halat, kanca, iki sapan */
+  const mCable=M(0xcfd6dc,{metalness:.8,roughness:.3}), mHook=M(0xffc20e), mSling=M(0xff8a3d,{metalness:.1,roughness:.8});
+  const cranes=new Set();
+  function makeCrane(sg){ const g=new T.Group();
+    add(g,new T.CylinderGeometry(.03,.03,14,8),mCable,0,13.85,0); add(g,new T.BoxGeometry(.24,.32,.24),mHook,0,6.7,0);
+    g.userData.sl=[pipe(g,[0,6.55,0],[0,4.8,-sg*.45],.022,mSling),pipe(g,[0,6.55,0],[0,4.3,sg*.45],.022,mSling)];
+    g.userData.sl.forEach(m=>{ m.userData.c=m.position.clone(); m.visible=false; }); scene.add(g); cranes.add(g); return g; }
+  const sling=(m,k)=>{ m.visible=k>.01; m.scale.y=Math.max(k,.01); m.position.set(0,6.55,0).lerp(m.userData.c,k); };
+  const mGun=M(0xd43d2f,{metalness:.3,roughness:.6});
+  async function lift(name,pose,size){ const h=HALF[name], per=PER[name], cr=makeCrane(h.sg), sl=cr.userData.sl, isB=name==='covLB'; let up=5;
+    const place=()=>cr.position.set(h.s*5.1+h.g.position.x, h.g.position.y+up, h.sg*.95+h.g.position.z); place();
+    const gun=new T.Group(); add(gun,HX(new T.CylinderGeometry(.075,.075,.34,10)),mGun); add(gun,new T.BoxGeometry(.1,.3,.1),mGun,h.s*.1,-.17,0); gun.visible=false; scene.add(gun); cranes.add(gun);
+    const gunAt=(y,z)=>{ gun.visible=true; gun.position.set(per.x+h.s*.5+h.g.position.x, y+h.g.position.y, z+h.g.position.z); };
+    const out=new T.Vector3(h.s*.7,0,0), tgt=new T.Vector3(...POSE[name][pose]);
+    const travel=async legs=>{ for(const [to,ms] of legs){ const from=h.g.position.clone(); await tween(ms,k=>{h.g.position.lerpVectors(from,to,k);place()}); } };
+    await tween(450,k=>{up=5*(1-k);place()});                       // kanca iner
+    for(const m of sl) await tween(380,k=>sling(m,k));              // sapanlar bağlanır
+    if(pose==='off'){
+      for(let i=0;i<per.n;i++){ const p=per.pos(i); gunAt(p[0],p[1]); await tween(70,k=>per.put(i,true,h.s*.3*k)); per.put(i,false,0); }   // saplamalar sökülür
+      if(isB) for(const st of mid){ gunAt(MIDY(st.j),0); await wait(110); st.stud=null; render(); }
+      gun.visible=false; await travel([[out,500],[tgt,1100]]);
+    } else {
+      await travel([[out,1100],[tgt,500]]);
+      for(let i=0;i<per.n;i++){ const p=per.pos(i); gunAt(p[0],p[1]); await tween(70,k=>per.put(i,true,h.s*.3*(1-k))); }                    // saplamalar takılır
+      if(isB) for(const st of mid){ gunAt(MIDY(st.j),0); st.stud=size||'3/4'; render(); await wait(110); }
+      gun.visible=false;
+    }
+    for(const m of sl.slice().reverse()) await tween(300,k=>sling(m,1-k));   // sapanlar sökülür
+    await tween(400,k=>{up=5*k;place()}); scene.remove(cr); scene.remove(gun); cranes.delete(cr); cranes.delete(gun); }
+  /* dönüş kutusu kapağı: alt saplamaları tork anahtarıyla üç kademede sık */
+  /* contalar: su kutusunda çevre halkası + bölme plakası şeridi, dönüş kutusunda çevre halkası */
+  // orta şerit: 7 saplama deliği gerçekten delik (arkadaki bölme plakası deliği görünür)
+  const stripGeo=r=>{ const sh=new T.Shape(); sh.moveTo(-.11,-1.65); sh.lineTo(.11,-1.65); sh.lineTo(.11,1.65); sh.lineTo(-.11,1.65); sh.lineTo(-.11,-1.65);
+    for(let j=0;j<NM;j++){ const h=new T.Path(); h.absarc(0,MIDY(j)-3,r,0,Math.PI*2,true); sh.holes.push(h); }
+    const g=new T.ExtrudeGeometry(sh,{depth:.03,bevelEnabled:false,curveSegments:16}); g.translate(0,0,-.015); g.rotateY(Math.PI/2); return g; };
+  const stripSmall=stripGeo(.058), stripBig=stripGeo(.078);   // 3/4" ve 7/8" saplama için
+  const mShine=M(0xeef3f8,{metalness:.95,roughness:.12,emissive:0x8fa3b3}), mRes=M(0x2b2620,{metalness:0,roughness:1}), mPad=M(0xf2f2f2,{metalness:0,roughness:1});
+  const GAS={L:{g:new T.Group(),m:M(0x6b5f4a,{metalness:.1,roughness:.9}),s:-1},R:{g:new T.Group(),m:M(0x6b5f4a,{metalness:.1,roughness:.9}),s:1}};
+  for(const k in GAS){ const e=GAS[k]; scene.add(e.g); add(e.g,ringGeo(1.62,1.78,.03),e.m,e.s*5.0375,3,0); if(k==='L') e.strip=add(e.g,stripSmall,e.m,-5.0375,3,0);
+    // flanş yüzünde kalan eski conta artıkları: kazıyıcı geçtikçe kaybolur
+    e.res=[]; for(let i=0;i<18;i++){ const a=(i+.5)/18*6.2832, r=add(k==='L'?gBoxL:gBoxR,new T.BoxGeometry(.012,.06+.05*((i*7)%3),.13),mRes,e.s*5.031,3+1.7*Math.cos(a),1.7*Math.sin(a)); r.rotation.x=-a; r.userData.a=a; r.visible=false; e.res.push(r); }
+    if(k==='L') for(let i=0;i<6;i++){ const y=4.4-i*.56, r=add(k==='L'?gBoxL:gBoxR,new T.BoxGeometry(.012,.14,.05),mRes,-5.031,y,(i%2?.085:-.085)); r.userData.y=y; r.visible=false; e.res.push(r); }
+    // temizlenen yüzey: bez geçtikçe beliren parlak metal parçaları
+    e.shine=[]; for(let i=0;i<36;i++){ const a=(i+.5)/36*6.2832, r=add(k==='L'?gBoxL:gBoxR,new T.BoxGeometry(.006,.17,.31),mShine,e.s*5.029,3+1.7*Math.cos(a),1.7*Math.sin(a)); r.rotation.x=-a; r.userData.a=a; r.visible=false; e.shine.push(r); }
+    if(k==='L') for(let i=0;i<8;i++){ const y=4.4-i*.4; [-.09,.09].forEach(z=>{ const r=add(k==='L'?gBoxL:gBoxR,new T.BoxGeometry(.006,.41,.05),mShine,-5.029,y,z); r.userData.y=y; r.visible=false; e.shine.push(r); }); } }
+  /* kazıma ve temizleme: önce kazıyıcı, sonra bez flanş yüzünü (su kutusunda bölme plakasını da) dolaşır */
+  async function clean(e){ const L=!!e.strip, tool=new T.Group();
+    const blade=add(tool,new T.BoxGeometry(.02,.17,.24),mCable), handle=add(tool,new T.BoxGeometry(.32,.06,.06),mGun,e.s*.18,0,0), pad=add(tool,new T.BoxGeometry(.05,.3,.3),mPad,e.s*.02,0,0);
+    pad.visible=false; scene.add(tool); cranes.add(tool);
+    const pass=async(ms,strip)=>{
+      await tween(ms,k=>{ const a=k*6.2832; tool.position.set(e.s*5.06,3+1.7*Math.cos(a),1.7*Math.sin(a)); tool.rotation.x=-a+(strip?0:.25*Math.sin(k*90));
+        if(!strip) e.res.forEach(r=>{ if(r.userData.a!=null&&r.userData.a<=a+.08) r.visible=false; });
+        else e.shine.forEach(r=>{ if(r.userData.a!=null&&r.userData.a<=a+.08) r.visible=true; }); });
+      if(L) await tween(ms*.4,k=>{ const y=4.6-3.2*k; tool.position.set(e.s*5.06,y,strip?0:.06*Math.sin(k*60)); tool.rotation.x=0;
+        if(!strip) e.res.forEach(r=>{ if(r.userData.y!=null&&r.userData.y>=y-.08) r.visible=false; });
+        else e.shine.forEach(r=>{ if(r.userData.y!=null&&r.userData.y>=y-.2) r.visible=true; }); }); };
+    await pass(2400,false);                                   // kazıyıcı
+    blade.visible=handle.visible=false; pad.visible=true;
+    await pass(1500,true);                                    // bezle silme
+    e.res.forEach(r=>r.visible=false); e.shine.forEach(r=>r.visible=true); scene.remove(tool); cranes.delete(tool); }
+  async function gasket(end,pose){ const e=GAS[end], off=new T.Vector3(e.s*1.7,2.7,0), zero=new T.Vector3();
+    if(pose==='on'){ e.m.color.setHex(0x12b88a); if(e.strip) e.strip.geometry=mid[0].body==='7/8'?stripBig:stripSmall; e.g.position.copy(off); e.g.visible=true; await tween(1100,k=>e.g.position.lerpVectors(off,zero,k)); e.shine.forEach(r=>r.visible=false); }   // yeni conta: yeşil
+    else { e.res.forEach(r=>r.visible=true); await tween(900,k=>e.g.position.lerpVectors(zero,off,k)); e.g.visible=false; await clean(e); } }
+  /* torku eksik kalan alt saplamaların işareti (dönüş kutusu kapağı) */
+  const gLow=new T.Group(); scene.add(gLow);
+  ['covRA','covRB'].forEach(n=>{ const per=PER[n]; for(let i=0;i<per.n;i++){ const p=per.pos(i); if(p[0]<1.9){ const r=add(gLow,new T.TorusGeometry(.1,.018,8,20),mHook,5.225,p[0],p[1]); r.rotation.y=Math.PI/2; } } });
+  /* tork anahtarı. which: yok = dönüş kutusu kapağının alt saplamaları (3 kademe); 'Rall' = dönüş kutusu kapağının bütün çevresi (3 kademe); 'L' = su kutusu kapağı, orta + çevre (3 kademe); 'Lmid' = orta sıra, tek tur kontrol */
+  async function retorque(which){
+    const R=which!=='L'&&which!=='Lmid'; let order=[], passes=3, ms=150;
+    if(which==='Rall'){ const A=PER.covRA, B=PER.covRB; for(let i=0;i<A.n;i++){ const k=(i*7)%A.n; order.push(A.pos(k),B.pos(k)); } ms=60; }   // dönüş kutusu kapağı: bütün çevre
+    else if(R){ const L=[]; ['covRA','covRB'].forEach(n=>{ const per=PER[n]; for(let i=0;i<per.n;i++){ const p=per.pos(i); if(p[0]<1.9) L.push(p); } });
+      L.sort((p,q)=>p[1]-q[1]); for(let i=0,j=L.length-1;i<=j;i++,j--){ order.push(L[i]); if(i<j) order.push(L[j]); } }      // çapraz sıra: uçlardan ortaya
+    else if(which==='L'){ const A=PER.covLA, B=PER.covLB; for(let i=0;i<A.n;i++){ const k=(i*7)%A.n; order.push(A.pos(k),B.pos(k)); } ms=60; }   // çevre: karşılıklı saplamalar
+    else passes=1;
+    const w=new T.Group(); add(w,HX(new T.CylinderGeometry(.075,.075,.22,10)),mCable); add(w,new T.BoxGeometry(.05,.95,.05),mCable,0,-.47,0); add(w,new T.BoxGeometry(.07,.28,.07),mGun,0,-.86,0);
+    const hl=add(w,new T.TorusGeometry(.11,.02,8,20),mHook); hl.rotation.y=Math.PI/2; scene.add(w); cranes.add(w);
+    for(let pass=0;pass<passes;pass++){ const sw=.25+.2*pass, swing=k=>{ w.rotation.x=-sw+2*sw*k; };
+      if(!R){ for(const j of [3,2,4,1,5,0,6]){ w.position.set(-5.38,MIDY(j),0); mid[j].flash=true; render(); await tween(which==='Lmid'?480:150,swing); mid[j].flash=false; } render(); }   // orta sıra: ortadan uçlara
+      for(const p of order){ if(which==='Rall'&&pass===2&&p[0]<1.9) continue;   // ilk kapama: alt saplamalarda son kademe atlanır
+        w.position.set(R?5.33:-5.33,p[0],p[1]); await tween(ms,swing); } }
+    scene.remove(w); cranes.delete(w); }
+  function home(){ for(const k in OBJ) OBJ[k].position.set(0,0,0); cranes.forEach(c=>scene.remove(c)); cranes.clear(); for(const k in GAS){ GAS[k].g.visible=true; GAS[k].g.position.set(0,0,0); GAS[k].m.color.setHex(0x6b5f4a); if(GAS[k].strip) GAS[k].strip.geometry=stripSmall; GAS[k].res.forEach(r=>r.visible=false); GAS[k].shine.forEach(r=>r.visible=false); } for(const n in PER) for(let i=0;i<PER[n].n;i++) PER[n].put(i,true,0); }
+  const CAM={genel:[[-8,7.5,-12.5],[0,3,-.2]],kapak:[[-11.5,4.8,-6.2],[-5.2,2.7,-.2]],onarim:[[-15.8,5.6,-6.4],[-4.9,2.4,-2.8]],ring:[[-10.5,5.5,-9.5],[-4.6,3,-.2]],donus:[[11.5,4.8,-6.2],[5.2,2.7,-.2]],ejektor:[[7,7.5,12.5],[2,3.8,2]],pompa:[[5.5,2.6,-8.5],[1.6,1.3,0]]};
+  let goal=null;
+  function focusCam(n){ const fin={p:new T.Vector3(...CAM[n][0]),t:new T.Vector3(...CAM[n][1])}; goal=fin;
+    if(reduced){ cam.position.copy(fin.p); ctl.target.copy(fin.t); goal=null; return; }
+    if(cam.position.distanceTo(fin.p)>12){ const a=cam.position, b=fin.p; let mx=(a.x+b.x)/2, mz=(a.z+b.z)/2;
+      if(Math.hypot(mx,mz)<2){ mx=-(b.z-a.z); mz=b.x-a.x; if(mz>0){ mx=-mx; mz=-mz; } }          // karşılıklı konumlar: ön taraftan dolan
+      const k=15/Math.hypot(mx,mz); goal={p:new T.Vector3(mx*k,9,mz*k),t:new T.Vector3(0,3,0),via:true,next:fin}; } }
+  ctl.addEventListener('start',()=>{goal=null});
+
+  function sync(){
+    front.forEach(m=>m.visible=!cut);
+    shellFluid.visible=!!S.shell; mFluid.color.setHex(S.shell==='vac'?0xb58cff:0x3d9bff); mFluid.opacity=S.shell==='vac'?.18:.3;
+    const w=S.tubes==='water'; boxWL.visible=boxWR.visible=w; mTube.color.setHex(w?0x3d9bff:0xc9a24a); mAir.color.setHex(w?0x8cc8ff:0xe0b860);
+    oneTube.visible=S.one>=0; if(S.one>=0){ const p=testTubes[S.one]; oneTube.position.set(0,3+p[0],p[1]); }
+    ring.visible=ringLbl.visible=S.ring;
+    const mode=(!busy&&cur<steps.length)?steps[cur].mode:null;
+    mid.forEach((s,j)=>{ const sm=studM[j]; sm.g.visible=s.stud!=null; const big=s.stud==='7/8';
+      sm.g.scale.set(1,big?1.35:1,big?1.35:1); sm.a.material=sm.b.material=s.flash?mFlash:(big?mSt78:mStud);
+      covHole[j].material=s.cover==='7/8'?mHoleBig:(mode==='cover'?mTarget:mHole); covHole[j].scale.setScalar(s.cover==='7/8'?1.3:1);
+      bodyHole[j].material=s.body==='7/8'?mHoleBig:(mode==='body'?mTarget:mHole); bodyHole[j].scale.set(1,s.body==='7/8'?1.4:1,s.body==='7/8'?1.4:1);
+      leakRing[j].visible=S.leak; });
+    drops.forEach(d=>d.visible=S.leak); puddle.visible=S.leak;
+    gLow.visible=!!S.lowTq; leakR.visible=puddleR.visible=!!S.leakR; dropsR.forEach(d=>d.visible=!!S.leakR);
+    fCW.forEach(fl=>fl.show(!!S.cw)); fNc.forEach(fl=>fl.show(!!S.gas)); fSt.forEach(fl=>fl.show(!!S.steam)); fCd.forEach(fl=>fl.show(!!S.steam)); fGas.show(!!S.ej); fSteam.show(!!S.ej); fSteam2.show(!!S.ej); fCond.show(!!S.pump);
+    mEj.emissive.setHex(S.ej?0x7a1c10:0); mP.emissive.setHex(S.pump?0x0f5a30:0);
+    gTap.visible=!!S.tap; if(S.tap) gTap.position.set(-5.06+gBoxL.position.x,MIDY(S.tap.j),0);
+    gDrill.visible=!!S.drill;
+    if(S.drill){ const y=MIDY(S.drill.j); if(S.drill.side==='cover'){ gCovL.updateMatrixWorld(true); gDrill.position.copy(gCovL.localToWorld(new T.Vector3(-5.24,y,0))); gDrill.quaternion.copy(gCovL.quaternion); }
+      else { gDrill.quaternion.identity(); gDrill.position.set(-5.06+gBoxL.position.x,y,0); } }
+  }
+
+  /* tıklama: orta deliği del */
+  const ray=new T.Raycaster(), pt=new T.Vector2(); let down=null;
+  ren.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+  ren.domElement.addEventListener('pointerup',e=>{ if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6) return;
+    const r=ren.domElement.getBoundingClientRect(); pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1); ray.setFromCamera(pt,cam);
+    const hit=ray.intersectObjects(hitCover.concat(hitBody))[0]; if(hit) studAct(hit.object.userData.j,hit.object.userData.side); });
+
+  function size(){ const w=ren.domElement.clientWidth||view.clientWidth, h=ren.domElement.clientHeight||300; if(!w||!h) return; ren.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix(); }
+  new ResizeObserver(size).observe(view); size();
+  (function loop(t){ requestAnimationFrame(loop);
+    if(goal){ cam.position.lerp(goal.p,.07); ctl.target.lerp(goal.t,.07); const dd=cam.position.distanceTo(goal.p); if(goal.via){ if(dd<2.5) goal=goal.next; } else if(dd<.03) goal=null; }
+    ctl.update();
+    if(S&&S.leak){ const s=t/1000; mLeak.opacity=reduced?1:.45+.55*Math.abs(Math.sin(s*3));
+      drops.forEach(d=>{ const y0=MIDY(d.userData.j)-.1, k=reduced?d.userData.ph:(s*.7+d.userData.ph)%1; d.position.set(-5.27,y0-(y0-.05)*k*k,(d.userData.ph-.5)*.12); }); }
+    if(S&&S.tap){ const s4=t/1000;   // ileri çevir, talaşı kırmak için biraz geri al; uç yavaşça içeri girer
+      gTapR.rotation.x=reduced?0:s4*4+.9*Math.sin(s4*9); gTapR.position.x=.1*((s4*.8)%1); }
+    if(S&&S.drill){ const s3=t/1000, ph=(s3*1.25)%1;
+      gBit.rotation.x=reduced?0:s3*32; gBit.position.x=-.13+.1*Math.sin(Math.PI*ph);                 // uç döner, deliğe girip çıkar
+      chips.forEach((c,i)=>{ const k=reduced?i/chips.length:(s3*2+i/chips.length)%1, a=i*2.4; c.position.set(-.04-.22*k,Math.cos(a)*.22*k-.45*k*k,Math.sin(a)*.22*k); }); }
+    if(S){ const s2=t/1000; if(S.leakR) dropsR.forEach(d=>{ const k=reduced?d.userData.ph:(s2*.5+d.userData.ph)%1; d.position.set(5.27,1.15-1.1*k*k,(d.userData.ph-.5)*.1); }); if(S.ej){ fGas.tick(s2,1.6); fSteam.tick(s2,2); fSteam2.tick(s2,2); } if(S.cw) fCW.forEach(fl=>fl.tick(s2,2.2)); if(S.gas) fNc.forEach(fl=>fl.tick(s2,.9)); if(S.steam){ fSt.forEach(fl=>fl.tick(s2,1.8)); fCd.forEach(fl=>fl.tick(s2,1.1)); } if(S.pump){ fCond.tick(s2,1.5); if(!reduced) fan.rotation.x=s2*14; } }
+    ren.render(scene,cam);
+  })(0);
+  return {move,lift,retorque,gasket,home,focus:focusCam,sync};
+}
+
+$('btnStep').addEventListener('click',()=>runStep());
+$('btnAuto').addEventListener('click',()=>{ auto=true; runStep(); });
+$('btnReset').addEventListener('click',()=>{ if(busy){ auto=false; pendingReset=true; $('btnReset').textContent='Adım bitince sıfırlanacak'; return; } init(); });
+$('btnCut').addEventListener('click',e=>{ cut=!cut; e.currentTarget.classList.toggle('on',cut); if(V) V.sync(); });
+$('btnCam').addEventListener('click',()=>focus('genel'));
+
+init();
+try{ if(!window.THREE||!THREE.OrbitControls) throw new Error('three'); V=build3D(); V.sync(); }
+catch(err){ const d=document.createElement('div'); d.id='nogl'; d.textContent='3D model yüklenemedi. Adımlar, gösterge ve kayıt defteri yine çalışır; sayfayı yenilemeyi deneyin.'; $('view').insertBefore(d,$('tip')); }
+})();
+</script>
+</body>
+</html>
